@@ -189,6 +189,8 @@
     e.preventDefault();
     if (STATIC) {
       statusEl.className = "status";
+      if (!form.classList.contains("wiz-on") && cur < last) { if (stepValid(cur)) showStep(cur + 1, true); return; }
+      for (var j = 0; j <= last; j++) { if (!stepValid(j)) { if (j !== cur) showStep(j, true); return; } }
       showMailPanel(buildSummary());
       return;
     }
