@@ -125,98 +125,91 @@
   }
 
 
-  /* Statisk hosting (fx GitHub Pages, data-static="1"): ingen PHP – lav en færdig e-mail i stedet. */
-  var STATIC = form.getAttribute("data-static") === "1";
-  var MAILTO = form.getAttribute("data-mailto") || "info@oakandfinish.com";
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
-  function buildSummary() {
-    var f = form.elements, rows = [];
-    function add(label, v) { v = (v || "").trim(); if (v) rows.push([label, v]); }
-    add("Ydelse", val("ydelse"));
+  /* Statisk hosting (fx GitHub Pages): ingen PHP – send i baggrunden via FormSubmit (AJAX).
+     Åbner aldrig kundens mail-app. */
+  var ENDPOINT = "https://formsubmit.co/ajax/info@oakandfinish.com";
+  var TO = "info@oakandfinish.com";
+  var sendLabel = btn.textContent;
+  var sending = false;
+
+  function failSend() {
+    show("err", 'Din forespørgsel kunne ikke sendes lige nu. Prøv igen om lidt, eller kontakt os direkte på ' +
+      '<a href="' + callHref + '">+45 55 22 10 48</a> eller <a href="mailto:' + TO + '">' + TO + '</a>. Dine oplysninger står stadig i formularen.');
+  }
+
+  function buildPayload(files) {
+    var f = form.elements, fd = new FormData();
+    function add(label, v) { v = (v == null ? "" : String(v)).trim(); if (v) fd.append(label, v); }
+    add("Opgave", val("ydelse"));
     add("Cirka m²", m2u.checked ? "Ved ikke – sender billeder" : (m2.value ? m2.value + " m²" : ""));
     add("Gulvtype", val("gulvtype"));
     add("Stand", val("stand"));
     add("Nuværende overflade", f.overflade.value);
-    add("Træsort", f.trae.value);
-    add("Gulvets alder", f.alder.value);
-    add("Ønske", f.onske.value);
-    add("Anbefaling fra gulvtjek", f.anbefaling.value);
+    add("Gulvtjek: træsort", f.trae.value);
+    add("Gulvtjek: gulvets alder", f.alder.value);
+    add("Gulvtjek: ønske", f.onske.value);
+    add("Gulvtjek: anbefaling", f.anbefaling.value);
+    add("Kom fra gulvtjekket", f.tjek.value ? "Ja" : "");
     add("Valgt finish i visualiser", f.visualiser.value);
-    add("Besked", f.besked.value);
-    rows.push(["", ""]);
+    add("Postnummer", f.postnr.value);
     add("Navn", f.navn.value);
     add("Telefon", f.telefon.value);
     add("E-mail", f.email.value);
-    add("Postnummer", f.postnr.value);
-    var files = Array.prototype.slice.call(fileInput.files, 0, MAX_FILES).map(function (x) { return x.name; });
-    if (files.length) add("Billeder", files.length + " stk. (" + files.join(", ") + ") – vedhæft dem venligst i mailen");
-    var text = "Tilbudsforespørgsel fra oakandfinish.com\n\n" + rows.map(function (r) {
-      return r[0] ? r[0] + ": " + r[1] : "";
-    }).join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
-    var subj = "Tilbudsforespørgsel" + (val("ydelse") ? " – " + val("ydelse") : "") + (f.navn.value ? " – " + f.navn.value.trim() : "");
-    return { text: text, subject: subj, files: files.length };
-  }
-  function showMailPanel(d) {
-    var href = "mailto:" + MAILTO + "?subject=" + encodeURIComponent(d.subject) + "&body=" + encodeURIComponent(d.text);
-    var html = '<p class="mq-h">Din forespørgsel er klar – men den er ikke sendt endnu.</p>' +
-      '<p>Tryk på <b>Åbn i mail-app</b>, og send mailen. Eller kopiér forespørgslen og send den selv til <a href="mailto:' + esc(MAILTO) + '"><b>' + esc(MAILTO) + '</b></a>.</p>' +
-      (d.files ? '<p class="mq-files">Husk at vedhæfte dine ' + (d.files === 1 ? "billede" : d.files + " billeder") + ' i mailen – billeder kan ikke lægges i mailen automatisk.</p>' : '') +
-      '<pre class="mq-text">' + esc(d.text) + '</pre>' +
-      '<p class="mq-btns"><a class="btn btn-gold" id="mq-open" href="' + esc(href) + '">Åbn i mail-app</a>' +
-      '<button class="btn btn-ghost" type="button" id="mq-copy">Kopiér forespørgsel</button></p>' +
-      '<p class="mq-mail">E-mail: <a href="mailto:' + esc(MAILTO) + '">' + esc(MAILTO) + '</a></p>' +
-      '<p class="mq-copied" id="mq-copied" role="status" aria-live="polite"></p>';
-    statusEl.className = "status show ok mq";
-    statusEl.innerHTML = html;
-    var copyBtn = document.getElementById("mq-copy"), copied = document.getElementById("mq-copied");
-    function fallbackCopy() {
-      var ta = document.createElement("textarea");
-      ta.value = d.text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
-      document.body.appendChild(ta); ta.select();
-      var ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
-      document.body.removeChild(ta); return ok;
-    }
-    function done(ok) { copied.textContent = ok ? "Kopieret! Indsæt teksten i en mail til " + MAILTO + "." : "Kunne ikke kopiere automatisk. Markér teksten ovenfor og kopiér den."; }
-    copyBtn.addEventListener("click", function () {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(d.text).then(function () { done(true); }, function () { done(fallbackCopy()); });
-      } else { done(fallbackCopy()); }
-    });
-    statusEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    add("Kommentar", f.besked.value);
+    add("Samtykke", form.elements.samtykke && form.elements.samtykke.checked ? "Ja – accepterer behandling af oplysninger" : "");
+    add("Billeder", files.length ? files.length + " stk. vedhæftet" : "");
+    add("Side", location.href.split("#")[0]);
+    files.forEach(function (file, k) { fd.append(k === 0 ? "attachment" : "attachment" + (k + 1), file, file.name); });
+    fd.append("_subject", "Ny tilbudsforespørgsel – Oak & Finish");
+    fd.append("_template", "table");
+    fd.append("_captcha", "false");
+    if (f.email.value.trim()) fd.append("_replyto", f.email.value.trim());
+    fd.append("_honey", f.website ? f.website.value : "");
+    return fd;
   }
 
   form.addEventListener("submit", function (e) {
     e.preventDefault();
-    if (STATIC) {
-      statusEl.className = "status";
-      if (!form.classList.contains("wiz-on") && cur < last) { if (stepValid(cur)) showStep(cur + 1, true); return; }
-      for (var j = 0; j <= last; j++) { if (!stepValid(j)) { if (j !== cur) showStep(j, true); return; } }
-      showMailPanel(buildSummary());
-      return;
-    }
+    if (sending) return;
+    statusEl.className = "status";
     if (cur < last) { if (stepValid(cur)) showStep(cur + 1, true); return; }
     for (var i = 0; i <= last; i++) { if (!stepValid(i)) { if (i !== cur) showStep(i, true); return; } }
-    statusEl.className = "status";
-    btn.disabled = true; btn.textContent = "Sender …";
+
+    sending = true;
+    var wasNextHidden = nextBtn.hidden, wasBackHidden = backBtn.hidden;
+    btn.disabled = true; btn.textContent = "Sender din forespørgsel…";
+    nextBtn.hidden = true; backBtn.hidden = true;
+    show("sending", "Sender din forespørgsel…");
+
     var files = Array.prototype.slice.call(fileInput.files, 0, MAX_FILES);
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 60000) : null;
+
     Promise.all(files.map(shrink)).then(function (small) {
-      var fd = new FormData(form);
-      fd.delete("billeder[]");
-      small.forEach(function (f) { fd.append("billeder[]", f, f.name); });
-      return fetch(form.action, { method: "POST", body: fd, headers: { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" } });
+      var opts = { method: "POST", headers: { "Accept": "application/json" }, body: buildPayload(small) };
+      if (ctrl) opts.signal = ctrl.signal;
+      return fetch(ENDPOINT, opts);
     }).then(function (r) {
-      return r.json().catch(function () { return { ok: false, message: "" }; });
-    }).then(function (j) {
-      if (j && j.ok) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        var okFlag = j && (j.success === true || String(j.success).toLowerCase() === "true");
+        return r.ok && okFlag;
+      });
+    }).then(function (ok) {
+      if (ok) {
         form.reset(); m2.disabled = false; HID.forEach(function (n) { form.elements[n].value = ""; }); fileInfo.textContent = defaultInfo;
         stamp(); /* ny tidsfælde til en evt. næste forespørgsel */
         showStep(0, false);
-        show("ok", "Tak for din henvendelse – vi vender tilbage med et tilbud.");
+        show("ok", 'Tak for din forespørgsel! Vi har modtaget dine oplysninger og vender tilbage hurtigst muligt — typisk inden for 1 hverdag. Haster det, er du altid velkommen til at ringe på <a href="' + callHref + '">+45 55 22 10 48</a>.');
       } else {
-        fail((j && j.message) || "Beskeden kunne ikke sendes. Prøv igen om lidt.");
+        failSend();
       }
     }).catch(function () {
-      fail("Beskeden kunne ikke sendes. Tjek din forbindelse og prøv igen.");
-    }).then(function () { btn.disabled = false; btn.textContent = "Send forespørgsel"; });
+      failSend();
+    }).then(function () {
+      if (timer) clearTimeout(timer);
+      sending = false;
+      btn.disabled = false; btn.textContent = sendLabel;
+      if (cur === last) { nextBtn.hidden = wasNextHidden; backBtn.hidden = wasBackHidden; }
+    });
   });
 })();
