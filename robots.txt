@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /private/
+Disallow: /inc/
+
+Sitemap: https://oakandfinish.com/sitemap.xml
