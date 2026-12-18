@@ -82,7 +82,11 @@
   nextBtn.addEventListener("click", function () { if (stepValid(cur)) showStep(cur + 1, true); });
   backBtn.addEventListener("click", function () { showStep(cur - 1, true); });
   Array.prototype.forEach.call(form.querySelectorAll('input[name="ydelse"]'), function (r) {
-    r.addEventListener("change", function () { if (cur === 0) setTimeout(function () { if (cur === 0 && stepValid(0)) showStep(1, false); }, 250); });
+    var adv = function () { if (cur === 0) setTimeout(function () { if (cur === 0 && stepValid(0)) showStep(1, false); }, 250); };
+    r.addEventListener("change", adv);
+    /* Går man "Tilbage" til trin 1, er ydelsen allerede valgt – et nyt klik på den udløser ikke "change" */
+    r.addEventListener("click", function () { if (r.checked) adv(); });
+    r.addEventListener("keydown", function (e) { if ((e.key === " " || e.key === "Enter") && r.checked) adv(); });
   });
 
   fileInput.addEventListener("change", function () {

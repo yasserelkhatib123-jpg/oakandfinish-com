@@ -165,7 +165,16 @@
         });
         body.innerHTML = h + "</div></fieldset>";
         Array.prototype.forEach.call(body.querySelectorAll("input"), function (r) {
-          r.addEventListener("change", function () { ans[q.k] = r.value; setTimeout(function () { qi++; draw(); }, 200); });
+          var chosen = false; /* kun ét trin frem pr. spørgsmål, også hvis både click og change udløses */
+          var pick = function () {
+            if (chosen) return;
+            chosen = true;
+            ans[q.k] = r.value; setTimeout(function () { qi++; draw(); }, 200);
+          };
+          r.addEventListener("change", pick);
+          /* Går man "Tilbage", er det tidligere svar allerede valgt – et nyt klik på det udløser ikke "change", så klik håndteres også */
+          r.addEventListener("click", function () { if (r.checked) pick(); });
+          r.addEventListener("keydown", function (e) { if ((e.key === " " || e.key === "Enter") && r.checked) pick(); });
         });
       } else {
         body.innerHTML = '<fieldset><legend>Størrelse og billeder</legend>' +
